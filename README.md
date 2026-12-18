@@ -20,6 +20,8 @@ The goal on each level is simple: find the glowing yellow exit without being cau
 
 ## How to play
 
+Press Space to send out beams in all directions and light up the maze around you, then use WASD or the arrow keys to fly through it. Be careful, because monsters can't see you but they can hear every beam, so fire only when you need to. Hold Space for a bigger beam that reveals more, but every monster will hear it. Avoid the monsters, find the glowing exit and reach it to complete the level.
+
 | Action | Control |
 |---|---|
 | Move | `W A S D` or arrow keys |
