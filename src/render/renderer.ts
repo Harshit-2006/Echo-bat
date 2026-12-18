@@ -122,8 +122,8 @@ function drawMonster(
   ctx.restore();
 }
 
-function drawDebugMap(ctx: CanvasRenderingContext2D, state: GameState): void {
-  const { level, monster } = state;
+function drawLitTiles(ctx: CanvasRenderingContext2D, state: GameState): void {
+  const { level } = state;
 
   for (let row = 0; row < level.height; row++) {
     for (let col = 0; col < level.width; col++) {
@@ -147,16 +147,121 @@ function drawDebugMap(ctx: CanvasRenderingContext2D, state: GameState): void {
       }
     }
   }
+}
 
-  if (monster) {
+function drawDebugMap(ctx: CanvasRenderingContext2D, state: GameState): void {
+  drawLitTiles(ctx, state);
+
+  for (const monster of state.monsters) {
     drawMonster(
       ctx,
       monster,
       1,
-      state.screen === 'dead',
+      state.screen === 'dead' && monster.revealTimer > 0,
       state.elapsed,
     );
   }
+}
+
+function renderReplay(ctx: CanvasRenderingContext2D, state: GameState): void {
+  drawLitTiles(ctx, state);
+
+  const frames = state.replayFrames;
+  if (frames.length === 0) {
+    return;
+  }
+
+  const currentIdx = Math.min(
+    frames.length - 1,
+    Math.max(0, Math.floor(state.replayCursor)),
+  );
+
+  ctx.save();
+
+  // Bat trail (blue)
+  ctx.strokeStyle = 'rgba(77, 238, 234, 0.75)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i <= currentIdx; i++) {
+    const p = frames[i].bat;
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  }
+  ctx.stroke();
+
+  // Monster trails (red)
+  const monsterCount = frames[0].monsters.length;
+  for (let mIdx = 0; mIdx < monsterCount; mIdx++) {
+    ctx.strokeStyle = 'rgba(255, 59, 92, 0.75)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    let started = false;
+    for (let i = 0; i <= currentIdx; i++) {
+      const m = frames[i].monsters[mIdx];
+      if (!m) continue;
+      if (!started) {
+        ctx.moveTo(m.x, m.y);
+        started = true;
+      } else {
+        ctx.lineTo(m.x, m.y);
+      }
+    }
+    ctx.stroke();
+  }
+
+  // Recorded pulse origin markers
+  for (let i = 0; i <= currentIdx; i++) {
+    const pulse = frames[i].pulse;
+    if (!pulse) continue;
+    ctx.fillStyle = pulse.kind === 'loud' ? '#ffd166' : '#4deeea';
+    ctx.fillRect(Math.round(pulse.x) - 2, Math.round(pulse.y) - 2, 4, 4);
+  }
+
+  // Expanding pulse rings
+  ctx.lineWidth = 1.5;
+  for (const ring of state.replayPulseRings) {
+    ctx.globalAlpha = ring.alpha;
+    ctx.strokeStyle = ring.kind === 'loud' ? '#ffd166' : '#4deeea';
+    ctx.beginPath();
+    ctx.arc(ring.x, ring.y, ring.radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  // Recorded bells
+  const frame = frames[currentIdx];
+  for (const bell of frame.bells) {
+    ctx.fillStyle = bell.ringing ? '#ffd166' : '#4deeea';
+    ctx.fillRect(Math.round(bell.x) - 3, Math.round(bell.y) - 3, 6, 6);
+  }
+
+  ctx.restore();
+
+  for (const m of frame.monsters) {
+    drawMonster(
+      ctx,
+      {
+        x: m.x,
+        y: m.y,
+        radius: 8,
+        speed: 0,
+        state: 'idle',
+        path: [],
+        waitTimer: 0,
+        revealTimer: 1,
+      },
+      1,
+    );
+  }
+
+  drawBat(ctx, {
+    ...state.bat,
+    x: frame.bat.x,
+    y: frame.bat.y,
+    facingX: frame.bat.facingX,
+    facingY: frame.bat.facingY,
+    wingPhase: frame.bat.wingPhase,
+  });
 }
 
 function drawEchoes(ctx: CanvasRenderingContext2D, state: GameState): void {
@@ -284,6 +389,11 @@ export function renderGame(
     return;
   }
 
+  if (state.screen === 'replay') {
+    renderReplay(ctx, state);
+    return;
+  }
+
   if (state.debugShowMap) {
     drawDebugMap(ctx, state);
   } else {
@@ -294,21 +404,15 @@ export function renderGame(
       drawExitTile(ctx, exitCol * TILE_SIZE, exitRow * TILE_SIZE, alpha);
     }
 
-    if (state.monster && (state.screen === 'dead' || state.monster.revealTimer > 0)) {
-      const alpha =
-        state.screen === 'dead'
-          ? 1
-          : Math.max(
-              0,
-              Math.min(1, state.monster.revealTimer / MONSTER_REVEAL_TIME),
-            );
-      drawMonster(
-        ctx,
-        state.monster,
-        alpha,
-        state.screen === 'dead',
-        state.elapsed,
-      );
+    for (const monster of state.monsters) {
+      if (monster.revealTimer <= 0) {
+        continue;
+      }
+      const isKiller = state.screen === 'dead';
+      const alpha = isKiller
+        ? 1
+        : Math.max(0, Math.min(1, monster.revealTimer / MONSTER_REVEAL_TIME));
+      drawMonster(ctx, monster, alpha, isKiller, state.elapsed);
     }
   }
 

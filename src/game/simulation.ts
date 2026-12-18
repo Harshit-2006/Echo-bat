@@ -7,9 +7,12 @@ import {
   InputState,
   LOADING_DURATION,
   LOUD_CHARGE_TIME,
+  LOUD_PULSE_TILES,
   LevelData,
   PULSE_COOLDOWN,
   RED_FLASH_TIME,
+  REPLAY_SPEED_MULTIPLIER,
+  SOFT_PULSE_TILES,
   TILE_SIZE,
 } from './types';
 
@@ -36,22 +39,17 @@ function createInitialBat(level: LevelData) {
   };
 }
 
-function createInitialMonster(level: LevelData) {
-  if (!level.monsterSpawn) {
-    return null;
-  }
-  return {
-    x: level.monsterSpawn.x,
-    y: level.monsterSpawn.y,
-    homeX: level.monsterSpawn.x,
-    homeY: level.monsterSpawn.y,
+function createInitialMonsters(level: LevelData) {
+  return level.monsterSpawns.map((spawn) => ({
+    x: spawn.x,
+    y: spawn.y,
     radius: MONSTER_RADIUS,
     speed: MONSTER_SPEED,
     state: 'idle' as const,
     path: [],
     waitTimer: 0,
     revealTimer: 0,
-  };
+  }));
 }
 
 function loadLevelIntoState(state: GameState, index: number): void {
@@ -59,10 +57,15 @@ function loadLevelIntoState(state: GameState, index: number): void {
   state.levelIndex = index;
   state.level = level;
   state.bat = createInitialBat(level);
-  state.monster = createInitialMonster(level);
+  state.monsters = createInitialMonsters(level);
+  state.bells = [];
   state.echoPulses = [];
   state.echoDots = [];
   state.lastNoise = null;
+  state.pendingPulseRecord = null;
+  state.replayFrames = [];
+  state.replayCursor = 0;
+  state.replayPulseRings = [];
   state.exitGlowTimer = 0;
   state.levelTime = 0;
   state.pulsesUsed = 0;
@@ -80,10 +83,15 @@ export function createGameState(): GameState {
     levelCount: LEVELS.length,
     level,
     bat: createInitialBat(level),
-    monster: createInitialMonster(level),
+    monsters: createInitialMonsters(level),
+    bells: [],
     echoPulses: [],
     echoDots: [],
     lastNoise: null,
+    pendingPulseRecord: null,
+    replayFrames: [],
+    replayCursor: 0,
+    replayPulseRings: [],
     exitGlowTimer: 0,
     redFlashTimer: 0,
     deathTimer: 0,
@@ -119,6 +127,9 @@ export function restartCurrentLevel(state: GameState): void {
 }
 
 export function advanceToNextLevel(state: GameState): void {
+  state.totalTime += state.levelTime;
+  state.totalPulses += state.pulsesUsed;
+
   if (state.levelIndex + 1 < LEVELS.length) {
     loadLevelIntoState(state, state.levelIndex + 1);
     state.screen = 'playing';
@@ -139,6 +150,32 @@ export function toggleMute(state: GameState): void {
 
 export function setHowToPlay(state: GameState, open: boolean): void {
   state.howToPlayOpen = open;
+}
+
+export function skipReplay(state: GameState): void {
+  if (state.screen === 'replay') {
+    state.screen = 'level_complete';
+  }
+}
+
+function recordReplayFrame(state: GameState): void {
+  state.replayFrames.push({
+    bat: {
+      x: state.bat.x,
+      y: state.bat.y,
+      facingX: state.bat.facingX,
+      facingY: state.bat.facingY,
+      wingPhase: state.bat.wingPhase,
+    },
+    monsters: state.monsters.map((m) => ({ x: m.x, y: m.y })),
+    pulse: state.pendingPulseRecord,
+    bells: state.bells.map((b) => ({
+      x: b.x,
+      y: b.y,
+      ringing: b.ringing,
+    })),
+  });
+  state.pendingPulseRecord = null;
 }
 
 function resolveCircleWallCollisions(
@@ -215,6 +252,45 @@ export function stepSimulation(
     state.loadingTimer += dt;
     if (input.skipPressed || state.loadingTimer >= LOADING_DURATION) {
       state.screen = 'menu';
+    }
+    return;
+  }
+
+  if (state.screen === 'replay') {
+    const prevIdx = Math.floor(state.replayCursor);
+    state.replayCursor += REPLAY_SPEED_MULTIPLIER;
+    const nextIdx = Math.min(
+      state.replayFrames.length,
+      Math.floor(state.replayCursor),
+    );
+
+    for (let i = prevIdx; i < nextIdx; i++) {
+      const frame = state.replayFrames[i];
+      if (frame?.pulse) {
+        const tiles =
+          frame.pulse.kind === 'loud' ? LOUD_PULSE_TILES : SOFT_PULSE_TILES;
+        state.replayPulseRings.push({
+          x: frame.pulse.x,
+          y: frame.pulse.y,
+          kind: frame.pulse.kind,
+          radius: 4,
+          maxRadius: tiles * TILE_SIZE,
+          alpha: 1,
+        });
+      }
+    }
+
+    for (let i = state.replayPulseRings.length - 1; i >= 0; i--) {
+      const ring = state.replayPulseRings[i];
+      ring.radius += 220 * dt * REPLAY_SPEED_MULTIPLIER;
+      ring.alpha = Math.max(0, 1 - ring.radius / ring.maxRadius);
+      if (ring.radius >= ring.maxRadius) {
+        state.replayPulseRings.splice(i, 1);
+      }
+    }
+
+    if (state.replayCursor >= state.replayFrames.length) {
+      state.screen = 'level_complete';
     }
     return;
   }
@@ -322,28 +398,32 @@ export function stepSimulation(
     state.bat.y - state.level.exit.y,
   );
   if (distToExit < state.bat.radius + TILE_SIZE * 0.35) {
-    state.totalTime += state.levelTime;
-    state.totalPulses += state.pulsesUsed;
-    state.screen = 'level_complete';
+    recordReplayFrame(state);
+    state.replayCursor = 0;
+    state.replayPulseRings = [];
+    state.screen = 'replay';
     state.events.push('level_complete');
     return;
   }
 
-  if (state.monster) {
-    updateMonster(state.level, state.monster, dt);
+  for (const monster of state.monsters) {
+    updateMonster(monster, dt);
 
     const distToMonster = Math.hypot(
-      state.bat.x - state.monster.x,
-      state.bat.y - state.monster.y,
+      state.bat.x - monster.x,
+      state.bat.y - monster.y,
     );
-    if (distToMonster < state.bat.radius + state.monster.radius) {
+    if (distToMonster < state.bat.radius + monster.radius) {
       state.screen = 'dead';
       state.deathTimer = DEATH_SCREEN_TIME;
       state.redFlashTimer = RED_FLASH_TIME;
-      state.monster.revealTimer = DEATH_SCREEN_TIME;
+      monster.revealTimer = DEATH_SCREEN_TIME;
       state.bat.isChargingPulse = false;
       state.bat.pulseChargeTime = 0;
       state.events.push('caught');
+      return;
     }
   }
+
+  recordReplayFrame(state);
 }

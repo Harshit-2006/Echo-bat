@@ -25,11 +25,7 @@ export function alertMonsterFromNoise(
   monster.waitTimer = 0;
 }
 
-export function updateMonster(
-  level: LevelData,
-  monster: MonsterState,
-  dt: number,
-): void {
+export function updateMonster(monster: MonsterState, dt: number): void {
   if (monster.revealTimer > 0) {
     monster.revealTimer = Math.max(0, monster.revealTimer - dt);
   }
@@ -37,22 +33,7 @@ export function updateMonster(
   if (monster.state === 'waiting') {
     monster.waitTimer -= dt;
     if (monster.waitTimer <= 0) {
-      const start = worldToGrid(monster.x, monster.y);
-      const home = worldToGrid(monster.homeX, monster.homeY);
-      const path = findGridPath(
-        level,
-        start.col,
-        start.row,
-        home.col,
-        home.row,
-      );
-
-      if (path.length === 0) {
-        monster.state = 'idle';
-      } else {
-        monster.state = 'returning';
-        monster.path = path;
-      }
+      monster.state = 'idle';
     }
     return;
   }
@@ -61,14 +42,10 @@ export function updateMonster(
     return;
   }
 
-  // Follow BFS path for 'investigating' or 'returning'
+  // Follow BFS path for 'investigating'
   if (monster.path.length === 0) {
-    if (monster.state === 'investigating') {
-      monster.state = 'waiting';
-      monster.waitTimer = MONSTER_WAIT_TIME;
-    } else {
-      monster.state = 'idle';
-    }
+    monster.state = 'waiting';
+    monster.waitTimer = MONSTER_WAIT_TIME;
     return;
   }
 
@@ -92,12 +69,8 @@ export function updateMonster(
   }
 
   if (monster.path.length === 0) {
-    if (monster.state === 'investigating') {
-      monster.state = 'waiting';
-      monster.waitTimer = MONSTER_WAIT_TIME;
-    } else if (monster.state === 'returning') {
-      monster.state = 'idle';
-    }
+    monster.state = 'waiting';
+    monster.waitTimer = MONSTER_WAIT_TIME;
   }
 }
 

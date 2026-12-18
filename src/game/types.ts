@@ -13,6 +13,7 @@ export const MONSTER_REVEAL_TIME = 1.2;
 export const RED_FLASH_TIME = 0.35;
 export const DEATH_SCREEN_TIME = 1.6;
 export const LOADING_DURATION = 2.0;
+export const REPLAY_SPEED_MULTIPLIER = 4;
 
 export type TileType = 'empty' | 'wall' | 'exit';
 export type PulseKind = 'soft' | 'loud';
@@ -22,18 +23,16 @@ export type ScreenState =
   | 'playing'
   | 'paused'
   | 'dead'
+  | 'replay'
   | 'level_complete'
   | 'final';
 export type GameEvent =
   | 'soft_pulse'
   | 'loud_pulse'
   | 'caught'
-  | 'level_complete';
-export type MonsterBehaviorState =
-  | 'idle'
-  | 'investigating'
-  | 'waiting'
-  | 'returning';
+  | 'level_complete'
+  | 'menu_click';
+export type MonsterBehaviorState = 'idle' | 'investigating' | 'waiting';
 
 export interface Vec2 {
   x: number;
@@ -67,8 +66,6 @@ export interface BatState {
 export interface MonsterState {
   x: number;
   y: number;
-  homeX: number;
-  homeY: number;
   radius: number;
   speed: number;
   state: MonsterBehaviorState;
@@ -112,12 +109,51 @@ export interface NoiseEvent {
   kind: PulseKind;
 }
 
+export interface BellState {
+  x: number;
+  y: number;
+  timer: number;
+  ringing: boolean;
+}
+
+export interface ReplayBellSnapshot {
+  x: number;
+  y: number;
+  ringing: boolean;
+}
+
+export interface ReplayFrame {
+  bat: {
+    x: number;
+    y: number;
+    facingX: number;
+    facingY: number;
+    wingPhase: number;
+  };
+  monsters: Vec2[];
+  pulse: {
+    x: number;
+    y: number;
+    kind: PulseKind;
+  } | null;
+  bells: ReplayBellSnapshot[];
+}
+
+export interface ReplayPulseRing {
+  x: number;
+  y: number;
+  kind: PulseKind;
+  radius: number;
+  maxRadius: number;
+  alpha: number;
+}
+
 export interface LevelData {
   width: number;
   height: number;
   tiles: TileType[][];
   spawn: Vec2;
-  monsterSpawn: Vec2 | null;
+  monsterSpawns: Vec2[];
   exit: Vec2;
 }
 
@@ -130,10 +166,15 @@ export interface GameState {
   levelCount: number;
   level: LevelData;
   bat: BatState;
-  monster: MonsterState | null;
+  monsters: MonsterState[];
+  bells: BellState[];
   echoPulses: EchoPulse[];
   echoDots: EchoDot[];
   lastNoise: NoiseEvent | null;
+  pendingPulseRecord: { x: number; y: number; kind: PulseKind } | null;
+  replayFrames: ReplayFrame[];
+  replayCursor: number;
+  replayPulseRings: ReplayPulseRing[];
   exitGlowTimer: number;
   redFlashTimer: number;
   deathTimer: number;

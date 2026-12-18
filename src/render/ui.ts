@@ -4,6 +4,7 @@ import {
   resumeGame,
   returnToMenu,
   setHowToPlay,
+  skipReplay,
   startNewGame,
   toggleMute,
 } from '../game/simulation';
@@ -102,29 +103,45 @@ export class UIOverlay {
         const stack = document.createElement('div');
         stack.className = 'btn-stack';
         stack.appendChild(
-          this.button('BACK', 'yellow', () => setHowToPlay(state, false)),
+          this.button('BACK', 'yellow', () => setHowToPlay(state, false), state),
         );
         panel.appendChild(stack);
       } else {
         const stack = document.createElement('div');
         stack.className = 'btn-stack';
         stack.appendChild(
-          this.button('PLAY', 'yellow', () => startNewGame(state)),
+          this.button('PLAY', 'yellow', () => startNewGame(state), state),
         );
         stack.appendChild(
-          this.button('HOW TO PLAY', '', () => setHowToPlay(state, true)),
+          this.button('HOW TO PLAY', '', () => setHowToPlay(state, true), state),
         );
         stack.appendChild(
           this.button(
             `MUTE: ${state.muted ? 'ON' : 'OFF'}`,
             state.muted ? 'red' : '',
             () => toggleMute(state),
+            state,
           ),
         );
         panel.appendChild(stack);
       }
 
       this.root.appendChild(panel);
+      return;
+    }
+
+    if (screen === 'replay') {
+      const hud = document.createElement('div');
+      hud.className = 'hud-bar';
+      hud.innerHTML = `<div class="accent">REPLAY 4X</div><div></div>`;
+      this.root.appendChild(hud);
+
+      const skipBtn = this.button('SKIP', 'yellow', () => skipReplay(state), state);
+      skipBtn.style.position = 'absolute';
+      skipBtn.style.bottom = '14px';
+      skipBtn.style.right = '14px';
+      skipBtn.style.pointerEvents = 'auto';
+      this.root.appendChild(skipBtn);
       return;
     }
 
@@ -160,13 +177,13 @@ export class UIOverlay {
       const stack = document.createElement('div');
       stack.className = 'btn-stack';
       stack.appendChild(
-        this.button('RESUME (ESC)', 'yellow', () => resumeGame(state)),
+        this.button('RESUME (ESC)', 'yellow', () => resumeGame(state), state),
       );
       stack.appendChild(
-        this.button('RESTART (R)', '', () => restartCurrentLevel(state)),
+        this.button('RESTART (R)', '', () => restartCurrentLevel(state), state),
       );
       stack.appendChild(
-        this.button('MENU', 'red', () => returnToMenu(state)),
+        this.button('MENU', 'red', () => returnToMenu(state), state),
       );
       panel.appendChild(stack);
       this.root.appendChild(panel);
@@ -195,7 +212,15 @@ export class UIOverlay {
       const stack = document.createElement('div');
       stack.className = 'btn-stack';
       stack.appendChild(
-        this.button('NEXT', 'yellow', () => advanceToNextLevel(state)),
+        this.button('NEXT', 'yellow', () => advanceToNextLevel(state), state),
+      );
+      stack.appendChild(
+        this.button(
+          'REPLAY LEVEL',
+          '',
+          () => restartCurrentLevel(state),
+          state,
+        ),
       );
       panel.appendChild(stack);
       this.root.appendChild(panel);
@@ -224,10 +249,10 @@ export class UIOverlay {
       const stack = document.createElement('div');
       stack.className = 'btn-stack';
       stack.appendChild(
-        this.button('PLAY AGAIN', 'yellow', () => startNewGame(state)),
+        this.button('PLAY AGAIN', 'yellow', () => startNewGame(state), state),
       );
       stack.appendChild(
-        this.button('MENU', '', () => returnToMenu(state)),
+        this.button('MENU', '', () => returnToMenu(state), state),
       );
       panel.appendChild(stack);
       this.root.appendChild(panel);
@@ -238,12 +263,16 @@ export class UIOverlay {
     label: string,
     variant: '' | 'yellow' | 'red',
     onClick: () => void,
+    state: GameState,
   ): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = variant ? `pixel-btn ${variant}` : 'pixel-btn';
     btn.textContent = label;
-    btn.addEventListener('click', onClick);
+    btn.addEventListener('click', () => {
+      state.events.push('menu_click');
+      onClick();
+    });
     return btn;
   }
 }

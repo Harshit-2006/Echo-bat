@@ -70,6 +70,64 @@ export class SoundEffects {
     osc.stop(now + duration);
   }
 
+  private async playMenuClick(): Promise<void> {
+    const ctx = this.ensureContext();
+    if (!ctx) {
+      return;
+    }
+
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch {
+        return;
+      }
+    }
+
+    const now = ctx.currentTime;
+
+    // Short percussive wood/stone snap (Minecraft GUI click character)
+    const osc = ctx.createOscillator();
+    const oscGain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1150, now);
+    osc.frequency.exponentialRampToValueAtTime(380, now + 0.045);
+
+    oscGain.gain.setValueAtTime(0.16, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+
+    osc.connect(oscGain);
+    oscGain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.055);
+
+    // Crisp transient click burst
+    const bufferSize = Math.floor(ctx.sampleRate * 0.02);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1800, now);
+    filter.Q.setValueAtTime(1.5, now);
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.12, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.02);
+
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.022);
+  }
+
   playEvents(events: GameEvent[], muted: boolean): void {
     if (events.length === 0) {
       return;
@@ -92,6 +150,9 @@ export class SoundEffects {
           break;
         case 'level_complete':
           void this.playTone(520, 1040, 0.25, 'square', 0.1);
+          break;
+        case 'menu_click':
+          void this.playMenuClick();
           break;
       }
     }

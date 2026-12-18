@@ -134,6 +134,7 @@ export function spawnEchoPulse(state: GameState, kind: PulseKind): void {
 
   state.echoPulses.push(pulse);
   state.pulsesUsed += 1;
+  state.pendingPulseRecord = { x: state.bat.x, y: state.bat.y, kind };
   state.events.push(kind === 'loud' ? 'loud_pulse' : 'soft_pulse');
   state.lastNoise = {
     x: state.bat.x,
@@ -142,8 +143,8 @@ export function spawnEchoPulse(state: GameState, kind: PulseKind): void {
     kind,
   };
 
-  if (state.monster) {
-    alertMonsterFromNoise(state.level, state.monster, state.lastNoise);
+  for (const monster of state.monsters) {
+    alertMonsterFromNoise(state.level, monster, state.lastNoise);
   }
 }
 
@@ -191,7 +192,7 @@ export function updateEcholocation(state: GameState, dt: number): void {
         state.exitGlowTimer = EXIT_GLOW_TIME;
       }
 
-      if (state.monster) {
+      for (const monster of state.monsters) {
         const segEnd = Math.min(pulse.currentDist, ray.maxDist);
         if (
           raySegmentHitsCircle(
@@ -201,12 +202,12 @@ export function updateEcholocation(state: GameState, dt: number): void {
             ray.dy,
             prevDist,
             segEnd,
-            state.monster.x,
-            state.monster.y,
-            state.monster.radius,
+            monster.x,
+            monster.y,
+            monster.radius,
           )
         ) {
-          state.monster.revealTimer = MONSTER_REVEAL_TIME;
+          monster.revealTimer = MONSTER_REVEAL_TIME;
         }
       }
 

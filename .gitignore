@@ -1,39 +1,42 @@
-
 # Dependencies
 node_modules/
 
-# Production build
+# Build output
 dist/
-build/
+dist-ssr/
+*.local
 
-# Environment variables and secrets
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment files
 .env
 .env.*
 !.env.example
 
-# Logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-pnpm-debug.log*
-
-# OS generated files
+# Editor and OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
 .DS_Store
 Thumbs.db
-desktop.ini
 
-# IDE settings
-.vscode/
-.idea/
-
-# Cache
+# Caches and coverage
 .cache/
-.parcel-cache/
 .vite/
-
-# Test coverage
 coverage/
+*.tsbuildinfo
 
-# Temporary files
-*.tmp
-*.temp
+# Antigravity / agent scratch files
+.gemini/
+.antigravity/
